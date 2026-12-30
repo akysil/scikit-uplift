@@ -1,0 +1,99 @@
+# Written by the open-source factory (npm run review / verify): never part of a PR.
+name: factory-checks
+on:
+  push:
+    branches: ['factory-checks/**']
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      FC_BASE: d1ea386f0645538e36d860cb96e1929c604aeafd
+      FC_BASE_BRANCH: "dev"
+      FC_BODY: "IyMgV2hhdCBjaGFuZ2VkIGFuZCB3aHk/CgpGaXhlcyAjMzkyLiBJIGFkYXB0ZWQgRmlndXJlIDEgZnJvbSBLw7xuemVsIGV0IGFsLiB0byBhIHNpbXVsYXRlZCBlbWFpbCBjYW1wYWlnbiB3aXRoIGEga25vd24gMTAtcGVyY2VudGFnZS1wb2ludCBlZmZlY3QuIFRoZSBub3RlYm9vayBjb21wYXJlcyBib3RoIGxlYXJuZXJzIHdoZW4gNTAlIGFuZCA1JSBvZiBjdXN0b21lcnMgcmVjZWl2ZSBlbWFpbCwgdXNpbmcgdGhlIHNhbWUgaGVsZC1vdXQgY3VzdG9tZXJzIHRocm91Z2hvdXQuCgpUaGUgcGxvdCBzaG93cyB0aGUgZmlyc3Qgb2YgMjAgcnVucy4KCldpdGggNSUgdHJlYXRlZCwgdGhlIFQtbGVhcm5lciBwcmVkaWN0cyBhIG5lZ2F0aXZlIGVmZmVjdCBhdCBoaWdoIHNjb3Jlcy4KCjxpbWcgc3JjPSJodHRwczovL2dpdGh1Yi5jb20vYWt5c2lsL3NjaWtpdC11cGxpZnQvYmxvYi85YzlhYjU3YmJhZWFlNmM1MGY3MTgzODU3ZmZjYzU2ZTMwZDcxYmEwL2lzc3VlLTM5Mi9lZmZlY3RzLnBuZz9yYXc9dHJ1ZSIgYWx0PSJXaXRoIDUlIHRyZWF0ZWQsIHRoZSBULWxlYXJuZXIgcHJlZGljdHMgYSBuZWdhdGl2ZSBlZmZlY3QgYXQgaGlnaCBzY29yZXMuIiB3aWR0aD0iNTAwIj4KCiMjIEhvdyB3YXMgaXQgdmVyaWZpZWQ/CgpJIHJhbiBhbGwgY2VsbHMgaW4gYSBmcmVzaCBrZXJuZWwgd2l0aCBzY2lraXQtdXBsaWZ0IDAuOC4wIGFuZCByZXByb2R1Y2VkIHRoZSBzYXZlZCByZXN1bHRzLiBBY3Jvc3MgMjAgcnVucyB3aXRoIDUlIHRyZWF0ZWQsIG1lYW4gQ0FURSBSTVNFIHdhcyAxNC41MSBwZXJjZW50YWdlIHBvaW50cyBmb3IgdGhlIFQtbGVhcm5lciBhbmQgNC42OSBmb3IgdGhlIFgtbGVhcm5lci4KClRoZSBmb3JrJ3MgZG9jdW1lbnRhdGlvbiBqb2IgZmFpbGVkIGJlY2F1c2UgaXQgbGFja3MgYG9yaWdpbi9kb2NzLXJlbGVhc2VgLiBJIHJlcHJvZHVjZWQgdGhlIHNhbWUgZmFpbHVyZSBvbiB1bmNoYW5nZWQgYGRldmAgYXQgYGQxZWEzODZgLgoKIyMgUmVsZWFzZSBub3RlCgpBIG5ldyBQYXBlcnMgaW4gUHJhY3RpY2Ugbm90ZWJvb2sgc2hvd3MgaG93IHRyZWF0bWVudCBpbWJhbGFuY2UgYWZmZWN0cyBULSBhbmQgWC1sZWFybmVyIGVzdGltYXRlcyBvbiBzeW50aGV0aWMgZGF0YSB3aXRoIGEga25vd24gZWZmZWN0Lg=="
+      NX_DAEMON: 'false'
+    steps:
+      - name: machine
+        run: df -h / || true; nproc; free -g || true
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: the tree to verify
+        run: |
+          git checkout --detach HEAD^
+          git update-ref "refs/remotes/origin/$FC_BASE_BRANCH" "$FC_BASE"
+          git symbolic-ref refs/remotes/origin/HEAD "refs/remotes/origin/$FC_BASE_BRANCH"
+          echo "tree $(git rev-parse 'HEAD^{tree}') on $(git merge-base HEAD "origin/$FC_BASE_BRANCH")"
+          git config --global user.name "$(git log -1 --format=%an)"
+          git config --global user.email "$(git log -1 --format=%ae)"
+          git fetch --quiet --force --tags https://github.com/maks-sh/scikit-uplift || echo "upstream's tags could not be fetched"
+          mkdir -p "$RUNNER_TEMP/fc/res"
+          if [ -n "$FC_BODY" ]; then echo "$FC_BODY" | base64 -d > "$RUNNER_TEMP/fc/pr-body.md"; echo "PR_BODY_FILE=$RUNNER_TEMP/fc/pr-body.md" >> "$GITHUB_ENV"; fi
+          cat > "$RUNNER_TEMP/fc/run.sh" <<'FACTORY_EOF'
+          i=$1
+          r="$RUNNER_TEMP/fc/res"
+          echo "$FC_NAME" | base64 -d > "$r/$i.name"
+          echo "$FC_CMD" | base64 -d > "$RUNNER_TEMP/fc/cmd-$i.sh"
+          echo "$ $(cat "$RUNNER_TEMP/fc/cmd-$i.sh")"
+          s=$(date +%s)
+          bash "$RUNNER_TEMP/fc/cmd-$i.sh" 2>&1 | tee "$r/$i.out"
+          c=${PIPESTATUS[0]}
+          echo "$c" > "$r/$i.code"
+          if [ "$c" -ne 0 ]; then
+            echo "::warning::$(cat "$r/$i.name") failed (exit $c); running it once more"
+            bash "$RUNNER_TEMP/fc/cmd-$i.sh" 2>&1 | tee "$r/$i.rerun.out"
+            echo "${PIPESTATUS[0]}" > "$r/$i.rerun.code"
+          fi
+          echo $(( $(date +%s) - s )) > "$r/$i.seconds"
+          exit 0
+          FACTORY_EOF
+          cat > "$RUNNER_TEMP/fc/setup.sh" <<'FACTORY_EOF'
+          i=$1
+          r="$RUNNER_TEMP/fc/res"
+          echo "$FS_CMD" | base64 -d > "$RUNNER_TEMP/fc/setup-$i.sh"
+          unset FS_CMD
+          bash --noprofile --norc -eo pipefail "$RUNNER_TEMP/fc/setup-$i.sh" 2>&1 | tee "$r/setup-$i.out"
+          c=${PIPESTATUS[0]}
+          echo "$c" > "$r/setup-$i.code"
+          [ "$c" -eq 0 ] || echo "::warning::setup step failed (exit $c)"
+          exit 0
+          FACTORY_EOF
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "lts/*"
+      - name: package managers
+        run: corepack enable || true
+      - uses: astral-sh/setup-uv@v6
+      - name: python environment
+        run: |
+          uv venv --seed --python "3.11" "$GITHUB_WORKSPACE/.venv"
+          printf '.venv/\n__pycache__/\n.pytest_cache/\n.mypy_cache/\n.ruff_cache/\n' >> .git/info/exclude
+          echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
+          { echo "VIRTUAL_ENV=$GITHUB_WORKSPACE/.venv"; echo "UV_PROJECT_ENVIRONMENT=$GITHUB_WORKSPACE/.venv"; echo "PIP_REQUIRE_VIRTUALENV=1"; echo "PYTHONDONTWRITEBYTECODE=1"; } >> "$GITHUB_ENV"
+      - name: "check 1: install"
+        if: ${{ !cancelled() }}
+        timeout-minutes: 185
+        env:
+          FC_NAME: aW5zdGFsbA==
+          FC_CMD: cHl0aG9uIC1tIHBpcCBpbnN0YWxsIC4gLXIgdGVzdF9yZXF1aXJlbWVudHMudHh0
+        run: bash "$RUNNER_TEMP/fc/run.sh" 0
+      - name: "check 2: workflow tests (only for workflow changes)"
+        if: ${{ !cancelled() }}
+        timeout-minutes: 185
+        env:
+          FC_NAME: d29ya2Zsb3cgdGVzdHMgKG9ubHkgZm9yIHdvcmtmbG93IGNoYW5nZXMp
+          FC_CMD: bm9kZSAtLXRlc3QgLmdpdGh1Yi90ZXN0cy8qLnRlc3QuY2pzIGRvY3MvdGVzdHMvKi50ZXN0LmNqcw==
+        run: bash "$RUNNER_TEMP/fc/run.sh" 1
+      - name: results
+        if: always()
+        run: |
+          df -h / || true
+          cd "$RUNNER_TEMP/fc/res" && for f in *.out; do [ -f "$f" ] && tail -c 200000 "$f" > "$f.tail" && mv "$f.tail" "$f"; done; ls -la
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factory-checks-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fc/res
+          retention-days: 7
